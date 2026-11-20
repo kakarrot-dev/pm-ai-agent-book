@@ -2,7 +2,7 @@
 
 一套面向 AI 产品经理的开源中文教程，讨论怎样选择 Agent 场景、定义产品边界，并把模型能力建设成可控、可验证、可持续运营的产品。
 
-[开始阅读](book1/00-introduction.md) · [完整目录](#完整目录) · [参与贡献](CONTRIBUTING.md) · [写作规范](STYLE_GUIDE.md)
+[阅读入门篇](book1/00-introduction.md) · [阅读进阶篇](book2/00-introduction.md) · [完整目录](#完整目录) · [参与贡献](CONTRIBUTING.md) · [写作规范](STYLE_GUIDE.md)
 
 | 入门篇：Agent 产品方法 | 进阶篇：Agent 产品工程 |
 | --- | --- |
@@ -61,7 +61,7 @@ flowchart LR
 - Production Engineering
 - Multi-Agent Engineering
 
-各专题的顺序、适用场景和阅读路径见 [book2/README.md](book2/README.md)。
+正在判断什么时候该把任务拆给多个 Agent，可以从[多 Agent 协作](book2/11-multi-agent-engineering.md)读起，先比较单 Agent 基线，再考虑交接证据和人工接管。其他专题的阅读路径见[进阶篇说明](book2/README.md)。
 
 ## 完整目录
 
