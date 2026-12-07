@@ -62,6 +62,10 @@ Retrieval Engineering 关注怎样找到候选信息。Knowledge Engineering 还
 
 进入上下文的内容应保留来源 ID、标题、版本、时间和定位信息。压缩可以减少 token，不能剪掉判断适用范围所需的限定条件。
 
+命中某段制度后，还要能取回它的标题、适用范围和关联条款。比如检索命中「每晚 600 元」，应从适用于出差日期的制度版本补取适用城市、职级和例外条款。索引可以保留章节和条款之间的链接，取回时对每条材料核验权限。
+
+多份规则也有不同的组合方式。取消发货要同时遵守隐私规范和客服措辞规则。操作预案则由包裹状态决定，未出库时撤销出库单，已经交给承运商时申请拦截。缺少包裹状态时先查业务系统，仍无法确认就说明缺口或升级处理。索引应记录各预案的适用条件，便于系统按状态选取。
+
 ### 回答与引用
 
 引用要支持具体结论。只在回答末尾附上几个相关链接，不代表每个结论都能被核查。高风险场景还需要把引用与制度条款、订单字段或业务凭证绑定。
@@ -71,7 +75,7 @@ Retrieval Engineering 关注怎样找到候选信息。Knowledge Engineering 还
 冲突不是检索噪音，而是一种需要产品行为的状态。
 
 ```text
-若新旧版本存在明确替代关系，使用当前有效版本并标注生效时间。
+若新旧版本存在明确替代关系，按业务日期选择当时适用的版本并标注生效时间。询问现行政策时使用当前有效版本。
 若不同来源适用范围不同，先补充用户条件再选择。
 若两个同级权威来源直接冲突，展示冲突并转交负责人。
 若只能找到非权威材料，说明来源限制，不给出确定业务结论。
@@ -109,6 +113,8 @@ no_evidence_behavior: abstain
 - 查询理解是否补齐了必要条件；
 - 召回是否包含支持答案的材料；
 - 排序是否把当前权威来源放到前面；
+- 同一问题涉及制度生效前后的出差日期时，是否选对版本并补齐适用条件和例外条款；
+- 业务状态改变时，是否正确选择预案并保留同时适用的规则；
 - 未授权内容是否完全没有进入结果；
 - 回答中的结论是否受引用支持；
 - 信息不足和冲突时是否正确拒答或升级；
@@ -148,6 +154,7 @@ Retrieval 找到候选材料，Knowledge Engineering 决定哪些材料可以成
 ## 延伸阅读
 
 - [Anthropic：Introducing Contextual Retrieval](https://www.anthropic.com/news/contextual-retrieval)，讨论上下文检索怎样减少切片丢失的语义。
+- [《深入理解 AI Agent》第 3 章：知识的组织与检索](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter3.md#L558-L568)，用条款链接和适用条件组织知识。
 - [OpenAI：Retrieval](https://platform.openai.com/docs/guides/retrieval)，介绍语义搜索、向量存储和属性过滤。
 - [RAGAS Metrics](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/)，提供 Context Recall、Faithfulness 等检索与生成评估指标。
 

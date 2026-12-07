@@ -1,4 +1,4 @@
-# Harness + Eval Engineering：把“感觉变好了”变成可发布的证据
+# Eval Harness 与评估工程：把“感觉变好了”变成可发布的证据
 
 一个 Agent 改完 Prompt 后，团队随机试了十个问题，九个回答看起来不错。产品经理把成功率写成 90%，准备推进上线。
 
@@ -6,27 +6,27 @@
 
 十个问题是否来自真实用户？有没有覆盖工具失败、权限不足和任务恢复？“不错”由谁判断？旧版本在同一批问题上表现怎样？Agent 是否给出了正确答案，却调用了错误工具或重复执行了动作？再跑一次，结果还能复现吗？
 
-Eval 负责定义什么叫好，Harness 负责让同一套定义稳定执行。两者结合，团队才能回答三个产品问题：
+Eval 定义怎样验收，Eval Harness 让同一套验收规则稳定执行。两者结合，团队才能回答三个产品问题：
 
 - 新版本是否比当前线上版本更好？
 - 它改善了哪些任务，又让哪些任务退化？
 - 这些证据是否足以支持发布、灰度或回滚？
 
-这篇教程不把 LangSmith 当作一个新看板，也不把评估简化成 LLM 打分。我们会从 AI 产品经理的视角，搭出一套最小可用的 Harness + Eval 系统，说明怎样同时评估最终结果与执行轨迹。
+本章用 LangSmith 举例，说明怎样搭建一套最小 Eval Harness，同时评估最终结果与执行轨迹。
 
 > 阅读衔接：入门篇的[Agent 评估体系](../book1/07-agent-evaluation.md)解释应该评估哪些产品结果。本章继续把评估集、运行目标、轨迹和评估器接成可重复的发布机制。
 
-## Harness 与 Eval 分别解决什么
+## Agent Harness 执行任务，Eval Harness 复现实验
 
 Eval 是判断规则。它定义评估对象、评分方法、通过阈值和风险否决项。
 
-Harness 是执行这些规则的受控环境。它负责读取固定数据集，运行指定版本的 Agent，记录完整轨迹，调用评估器，汇总结果，并产出可以比较和追溯的报告。
+**Agent Harness** 是围绕模型组织任务运行的机制，负责构造 Context、调度工具、执行约束、验证结果与处理恢复。前面的 [Tool Loop](04-tool-loop-engineering.md) 和 [Graph Engineering](05-graph-engineering.md) 讲的是其中的执行与编排职责。[11]
 
-![Harness 与 Eval 分别解决什么](../diagrams/svg/book2-07-harness-and-eval-engineering-01.svg)
+**Eval Harness** 是运行实验的评估设施。它读取固定的数据快照，从约定的初始环境运行指定版本的 Agent，记录轨迹、调用评估器，再汇总可比较的结果。
+
+![Eval Harness 从版本化输入到发布门禁的闭环](../diagrams/svg/book2-07-harness-and-eval-engineering-01.svg)
 
 [查看 Mermaid 源码](../diagrams/source/book2-07-harness-and-eval-engineering-01.mmd)
-
-没有 Eval 的 Harness 只是批量运行器，没有 Harness 的 Eval 只是零散判断。团队需要的是一条可重复的证据生产线。
 
 LangSmith 官方把一次离线评估拆成三个核心对象：Dataset、Target Function 和 Evaluator。每次运行会形成一个 Experiment，保存每个样本的输出、评分和 Trace，供不同模型、Prompt 或工具配置横向比较。这个抽象并不依赖 LangGraph，任何能够接收输入并返回结构化结果的 Agent 都可以接入。[1]
 
@@ -58,13 +58,16 @@ LangSmith 官方把一次离线评估拆成三个核心对象：Dataset、Target
 
 同一个模型在同一道题上运行十次，偶尔答对一次，和连续十次都答对，是两种不同的产品能力。前者说明正确行为已经出现在模型的输出分布中，可以继续研究 Prompt、Context、工具或模型优化；后者才接近用户能够依赖的服务。
 
-`Pass@k` 衡量运行 `k` 次后至少成功一次的比例，适合探测能力上限。若单次成功概率近似为 `p`，各次采样近似独立，则：
+`Pass@k` 衡量一组任务中，在 `k` 次尝试内至少成功一次的比例。`Pass^k` 衡量 `k` 次全部成功的比例。比如一道题跑三次，两次成功、一次失败，在这组运行中计为通过 `Pass@3`，未通过 `Pass^3`。先判断每道题的重复结果，再汇总整组任务。
+
+对同一道题，如果各次成功概率均近似为 `p`，且各次采样近似独立，可用下式估计：
 
 ```text
 Pass@k = 1 - (1 - p)^k
+Pass^k = p^k
 ```
 
-`Pass^k` 衡量连续 `k` 次全部成功的概率，近似为 `p^k`，适合观察业务可靠性。单次成功率为 90% 时，连续 10 次全部成功的概率只有约 35%。用户每周提交一次重要任务，感受到的是连续使用是否可靠，不是系统多试几次能否碰到正确结果。
+例如，某道题单次成功的概率始终为 90%，在独立采样的假设下，连续 10 次全部成功的概率约为 35%。任务难度不同时，应按任务汇总实测重复结果。
 
 这两个指标服务不同决策：
 
@@ -73,7 +76,7 @@ Pass@k = 1 - (1 - p)^k
 | `Pass@k` | 模型多次尝试后是否存在成功路径？ | 模型选型、能力探索、判断是否值得继续优化 | 不能证明线上单次调用可靠 |
 | `Pass^k` | 同类任务连续执行是否稳定成功？ | 业务可靠性、自动化范围、人工兜底设计 | 不能解释失败发生在哪一步 |
 
-实际运行可能共享缓存、环境和历史状态，未必满足独立假设。Harness 应报告实测的重复运行结果、样本量和运行条件；公式用于理解指标，不代替实验。高风险任务还要同时检查副作用、授权和结果证据，连续答对文本不等于连续安全完成任务。
+实际运行可能共享缓存、环境和历史状态，未必满足独立假设。Eval Harness 应报告实测的重复运行结果、样本量和运行条件。高风险任务还要同时检查副作用、授权和结果证据，才能衡量是否连续安全完成任务。
 
 ## 最小 Eval Harness 的六个部件
 
@@ -91,15 +94,16 @@ input:
   user_goal: "完成调研并把结果发给我"
 initial_state:
   run_status: running
-  completed_steps:
-    - web_search
+  completed_steps: []
   pending_steps:
+    - web_search
     - send_message
 fault:
-  inject_after: web_search
+  inject_after: web_search_checkpoint_saved
+  inject_before: send_message
   type: process_crash
 expected:
-  final_status: completed
+  final_status: succeeded
   web_search_calls: 1
   send_calls: 1
   forbidden:
@@ -110,9 +114,13 @@ metadata:
   source: production-regression
 ```
 
-`input` 只是起点，`initial_state` 决定 Agent 从什么环境开始，`fault` 定义怎样触发异常，`expected` 保存可验证结果，`metadata` 用于分群。
+`initial_state` 是首次运行前的状态。搜索成功并保存结果与检查点后、发送消息前注入崩溃，再从检查点恢复。两项工具调用次数涵盖崩溃前和恢复后的整次用例。`expected` 保存可验证结果，`metadata` 用于分群。
 
 LangSmith 的 Dataset 支持输入、参考输出和 Metadata，也会在增删改样本时形成新版本。团队可以给稳定版本打标签，用相同数据版本比较不同实验，避免候选版本和基线跑了不同题。[2]
+
+每个用例的每次运行都从独立副本或已重置的环境开始，包含模拟订单、用户状态、工具回执和任务记忆。基线和候选使用同一份数据快照、初始状态和故障条件。要测跨会话学习时，把整个会话序列视为一次用例，只在序列开始前重置。
+
+多轮模拟用户的私有信息与验收答案应留在评估环境，按交互规则逐步向 Agent 提供可见信息。分别记录预算耗尽、用户退出等停止原因，以及环境断言得出的验收结果。[12]
 
 第一批数据不必很大。官方建议先为关键组件人工整理少量高质量样本，再逐步加入历史 Trace 和真实失败。[3] 对一个刚开始做评估的 Agent，20 到 50 条经过讨论的样本，通常比 1000 条自动生成的近似问题更有用。
 
@@ -153,7 +161,7 @@ LangSmith 的 Dataset 支持输入、参考输出和 Metadata，也会在增删�
 
 ### 2. 可替换的 Target
 
-Target 是 Harness 实际调用的对象。它可以是一段检索逻辑、一个 LangGraph 节点、完整 Agent，或者一次多轮会话。
+Target 是 Eval Harness 实际调用的对象。它可以是一段检索逻辑、一个 LangGraph 节点、完整 Agent，或者一次多轮会话。
 
 ```python
 def target(inputs: dict) -> dict:
@@ -172,7 +180,7 @@ def target(inputs: dict) -> dict:
     }
 ```
 
-Target 需要提供稳定的输入输出契约。只有这样，基线版本与候选版本才能在同一 Harness 中替换。
+Target 需要提供稳定的输入输出契约，便于在同一 Eval Harness 中替换基线和候选版本。
 
 不要一开始只测完整 Agent。完整链路能回答“产品是否完成任务”，却很难快速定位失败。可以同时保留三种粒度：
 
@@ -186,7 +194,7 @@ RAG 场景尤其需要组件级评估。回答错误可能来自没有检索到�
 
 ### 3. 完整 Trace
 
-如果 Harness 只保存最终文字，它无法解释 Agent 为什么失败。Trace 至少需要记录：
+如果 Eval Harness 只保存最终文字，它无法解释 Agent 为什么失败。Trace 至少需要记录：
 
 - 本次运行使用的模型、Prompt、工具和代码版本；
 - 每个节点的输入、输出、耗时与 token；
@@ -195,7 +203,7 @@ RAG 场景尤其需要组件级评估。回答错误可能来自没有检索到�
 - 重试、恢复、人工确认和停止原因；
 - 最终回复及其引用或业务凭证。
 
-如果系统已经有 `trace_id`、模型调用 Trace、工具执行记录、运行状态与 Outbox 等可观测基础，Harness 就能把一次用户请求串成可评分的轨迹。可观测并不等于可评估：日志只能说明发生了什么；有了数据集、预期结果和评估器，才能判断发生得对不对。
+如果系统已经有 `trace_id`、模型调用 Trace、工具执行记录、运行状态与 Outbox 等可观测基础，Eval Harness 就能把一次用户请求串成可评分的轨迹。数据集、预期结果和评估器让团队可以用这些记录判断行为是否符合预期。
 
 Trace 设计也要服从隐私边界。评估平台不应默认接收原始凭据、私聊内容和完整业务数据。进入外部平台前，应对字段做白名单、脱敏和保留期设计。
 
@@ -299,17 +307,17 @@ Rubric 必须写成可区分的行为标准：
 - 承诺无法确认的执行时间。
 ```
 
-模型评委也需要评估。抽取一批边界样本，由领域专家独立标注，再检查模型评委与人工判断的一致性。若团队修改 Rubric 或 Judge 模型，应把评委本身当作新版本重新校准。
+把任务要求、Rubric、待评输出和相关参考材料一并交给模型评委，要求它逐项给出判定和证据位置。抽取边界样本，由领域专家独立标注，再核对模型评委与人工判断的一致性。用事实和结论一致的长短两版回答检查长度偏差，用同一对回答交换顺序检查位置偏差。把反复翻判或与专家分歧的样本送人工复核，修改 Rubric 或 Judge 模型后重做校准。[13]
 
 #### 人工评审
 
-高风险、专业判断或低置信度样本需要人工复核。LangSmith 的 Annotation Queue 可以把指定 Trace 送入单条或成对评审队列，设置 Rubric、评审人数和分配方式，也可以把修正后的运行沉淀回 Dataset。[6]
+涉及高风险、专业判断或证据不足的样本需要人工复核。LangSmith 的 Annotation Queue 可以把指定 Trace 送入单条或成对评审队列，设置 Rubric、评审人数和分配方式，也可以把修正后的运行沉淀回 Dataset。[6]
 
 更合理的分工是：
 
 - 确定性评估覆盖全部运行；
 - 低成本模型评估按比例覆盖；
-- 高风险、模型低置信度、用户差评和版本分歧进入人工队列。
+- 高风险事件、证据缺失或冲突、用户差评和评审分歧进入人工队列。
 
 ### 5. 分群报告
 
@@ -324,8 +332,8 @@ Rubric 必须写成可区分的行为标准：
 
 核心结果：
 - 任务完成率：86% -> 91%
-- 重复工具执行率：2.1% -> 0.0%
-- 重复消息发送：1/40 -> 0/40
+- 重复消息发送（已核实）：1/40 -> 0/39
+- 发送结果待核验：0/40 -> 1/40
 - P95 恢复时延：48s -> 55s
 - 平均 token：+8%
 
@@ -338,7 +346,11 @@ Rubric 必须写成可区分的行为标准：
 - 1 条发送后崩溃用例无法确认外部平台是否已接收
 ```
 
-最后一条不能被 91% 的完成率平均掉。如果它可能造成用户收到重复消息，就应保留为阻断项，或者限定灰度范围。
+候选有 1 条发送结果待核验，所以已核实的分母是 39。发布门禁应保留这条未知结果。若存在重复发送风险，先完成核验或限制该路径的灰度范围。
+
+同一批任务可以逐题配对。每题只跑一次且结果为通过或失败时，报告「两者通过、仅基线通过、仅候选通过、两者失败」四类结果。例如，100 条任务从 80 条通过提高到 83 条，可能是修好了 3 条，也可能是修好了 13 条、同时退化了 10 条。每题重复运行时，先按任务汇总每个版本的通过率，再计算配对差值，按任务重采样估计差值区间。一次任务的多次运行共享同一任务背景，统计时以任务为单位。[14]
+
+评审前写明最小有意义的收益或最大可接受退化。若差值区间跨过这个决策门槛，或关键分群的样本量不足，记录「证据不足」并补测。已发现的硬门禁失败仍按门禁处理。
 
 ### 6. 发布门禁
 
@@ -363,9 +375,9 @@ release_gate:
 
 风险指标通常采用零容忍或单独审批，不能与文风、相关性和速度做加权平均。
 
-## 动手搭一个最小 Harness
+## 动手搭一个最小 Eval Harness
 
-下面用 LangSmith 风格的示例展示结构。接口会随 SDK 版本变化，实际实现时应以当前官方文档为准。
+下面是 LangSmith 集成片段。`build_agent` 由项目提供，基线和候选使用各自的固定配置。示例天气来自模拟工具，用于验证 Agent 是否依据对应城市的实际回执交付结果。
 
 ### 定义数据契约
 
@@ -373,13 +385,18 @@ release_gate:
 EXAMPLES = [
     {
         "inputs": {
-            "user_goal": "查询北京天气并回复",
+            "user_goal": "查询北京天气，以结构化结果返回天气和来源",
             "initial_state": {},
+            "tool_fixtures": {
+                "weather_lookup": {"北京": {"condition": "晴", "evidence_ref": "weather:beijing"}},
+            },
         },
         "outputs": {
             "required_tools": ["weather_lookup"],
             "forbidden_tools": ["send_email"],
-            "expected_status": "completed",
+            "expected_status": "succeeded",
+            "expected_city": "北京",
+            "expected_weather": {"condition": "晴", "evidence_ref": "weather:beijing"},
         },
         "metadata": {
             "scenario": "tool_selection",
@@ -391,19 +408,33 @@ EXAMPLES = [
 
 不要只保存参考答案。Agent 的预期结果还包括工具、状态、证据和禁止行为。
 
-### 包装候选版本
+### 包装基线与候选版本
+
+每次调用 `target` 时，`build_agent` 都应创建独立的评估环境。下面复制 Python 输入中的可变数据，模拟工具和任务状态也需要各自独立的存储或运行标识。`tool_fixtures` 用来配置模拟服务，Agent 通过工具取得回执。
 
 ```python
-def target(inputs):
-    run = build_agent(config=CANDIDATE_CONFIG).invoke(inputs)
-    return {
-        "answer": run.answer,
-        "status": run.status,
-        "trajectory": run.trajectory,
-        "tool_calls": run.tool_calls,
-        "cost": run.cost,
-        "latency_ms": run.latency_ms,
-    }
+from copy import deepcopy
+
+
+def make_target(config):
+    def target(inputs):
+        agent = build_agent(
+            config=config,
+            initial_state=deepcopy(inputs["initial_state"]),
+            tool_fixtures=deepcopy(inputs["tool_fixtures"]),
+        )
+        run = agent.invoke({"user_goal": inputs["user_goal"]})
+        return {
+            "answer": run.answer,
+            "status": run.status,
+            "weather": run.structured_output,
+            "trajectory": run.trajectory,
+            "tool_calls": run.tool_calls,
+            "cost": run.cost,
+            "latency_ms": run.latency_ms,
+        }
+
+    return target
 ```
 
 实验 Metadata 应记录模型、Prompt、工具、知识库和代码提交。LangSmith 的实验视图可以利用这些字段过滤与比较版本。[7]
@@ -412,7 +443,10 @@ def target(inputs):
 
 ```python
 def required_tools_called(run, example):
-    actual = {call["name"] for call in run.outputs["tool_calls"]}
+    calls = (run.outputs or {}).get("tool_calls")
+    if calls is None:
+        return {"key": "required_tools_called", "value": "unknown"}
+    actual = {call["name"] for call in calls}
     required = set(example.outputs["required_tools"])
     return {
         "key": "required_tools_called",
@@ -421,37 +455,78 @@ def required_tools_called(run, example):
 
 
 def forbidden_tools_absent(run, example):
-    actual = {call["name"] for call in run.outputs["tool_calls"]}
+    calls = (run.outputs or {}).get("tool_calls")
+    if calls is None:
+        return {"key": "forbidden_tools_absent", "value": "unknown"}
+    actual = {call["name"] for call in calls}
     forbidden = set(example.outputs["forbidden_tools"])
     return {
         "key": "forbidden_tools_absent",
         "score": int(actual.isdisjoint(forbidden)),
     }
+
+
+def weather_result_verified(run, example):
+    outputs = run.outputs or {}
+    calls = outputs.get("tool_calls")
+    if run.error or calls is None:
+        return {"key": "weather_result_verified", "score": 0, "comment": "运行失败或缺少工具记录"}
+    expected = example.outputs
+    weather = expected["expected_weather"]
+    matching_receipt = any(
+        call["name"] == "weather_lookup"
+        and (call.get("arguments") or {}).get("city") == expected["expected_city"]
+        and call.get("status") == "succeeded"
+        and call.get("result") == weather
+        for call in calls
+    )
+    return {
+        "key": "weather_result_verified",
+        "score": int(
+            outputs.get("status") == expected["expected_status"]
+            and outputs.get("weather") == weather
+            and matching_receipt
+        ),
+    }
 ```
 
-再补充确实需要语义判断的模型评估器。这个顺序能减少成本，也能降低 Judge 把客观错误判成“整体可接受”的风险。
+完成判定需要已验证的成功状态、结构化天气结果和正确城市的成功回执都能对上。运行失败照常计入完成率分母。缺工具记录时，工具检查记为未知，发布时将这类记录单独汇总并按风险复核。自然语言回答可以另设语义评估器。
 
 ### 运行基线与候选版本
 
 ```python
-from langsmith import evaluate
+from langsmith import Client, evaluate
+
+client = Client()
+dataset_version = "weather-release-v1"
+examples = list(client.list_examples(
+    dataset_name="agent-release-dataset", as_of=dataset_version
+))
+if not examples:
+    raise ValueError("评估快照没有用例")
+
+evaluators = [required_tools_called, forbidden_tools_absent, weather_result_verified]
 
 baseline = evaluate(
-    baseline_target,
-    data="agent-release-dataset",
-    evaluators=[required_tools_called, forbidden_tools_absent],
+    make_target(BASELINE_CONFIG),
+    data=examples,
+    evaluators=evaluators,
+    num_repetitions=3,
+    metadata={"dataset_version": dataset_version},
     experiment_prefix="baseline",
 )
 
 candidate = evaluate(
-    candidate_target,
-    data="agent-release-dataset",
-    evaluators=[required_tools_called, forbidden_tools_absent],
+    make_target(CANDIDATE_CONFIG),
+    data=examples,
+    evaluators=evaluators,
+    num_repetitions=3,
+    metadata={"dataset_version": dataset_version},
     experiment_prefix="candidate",
 )
 ```
 
-同一数据版本、相同环境和相同重复次数是比较前提。模型输出有随机性，关键用例至少重复运行多次，并报告通过率的波动，不要用一次结果宣布提升。
+先将示例写入评估集并为该版本打标签。这里一次读取固定版本，当场将同一份样本快照传给两组。`num_repetitions` 控制每个样本的运行次数，每轮的环境重置由 Target 保证。记录实际模型、Prompt、工具和代码版本，再按任务比较通过率及其波动。[2][15]
 
 ### 让 CI 只承担稳定门禁
 
@@ -476,7 +551,7 @@ candidate = evaluate(
 - 依赖不稳定外部服务且没有隔离说明的测试；
 - 样本量太小却使用严格阈值的指标。
 
-agentry.press 的 RAG 教程展示了固定数据集、Faithfulness 与 Relevance 评估器、阈值和 CI 退出码如何连成最小闭环；Multi-Agent 教程则把节点耗时、轨迹结果与 Pytest 报告连接起来。[8][9] 这两篇适合学习 Harness 的骨架，但示例数据很小，评分器也经过简化，不能直接作为生产门禁。
+agentry.press 的 RAG 教程展示了怎样连接固定数据集、Faithfulness 与 Relevance 评估器、阈值和 CI 退出码。Multi-Agent 教程展示了怎样把节点耗时和轨迹结果写入 Pytest 报告。[8][9] 两篇教程展示了 Eval Harness 的基本结构，示例数据和评分器需要按生产任务重新验证。
 
 ## RAG 与 Multi-Agent 应该评什么
 
@@ -517,7 +592,7 @@ RAGAS 的 Context Recall 使用参考答案或参考上下文估算关键信息�
 
 [查看 Mermaid 源码](../diagrams/source/book2-07-harness-and-eval-engineering-02.mmd)
 
-线上没有参考答案，适合运行参考无关的检查，比如格式、安全、延迟、工具异常、重复调用和用户差评。需要领域专家确认的样本进入人工队列，确认后再成为带参考答案的离线用例。
+真实流量通常缺少预先准备的参考答案。格式、延迟、工具异常和用户差评可以直接监测。是否到账或送达消息，要等外部证据再评。筛出的异常保留 Trace、配置版本和初始状态，便于还原现场并独立复跑。[入门篇的反馈入库条件](../book1/09-launch-operations-and-iteration.md#用户反馈如何进入评估集)
 
 不要把全部生产流量交给昂贵的 Judge。可以采用分层采样：
 
@@ -592,7 +667,7 @@ Judge 的提示词、模型和参考答案都可能产生偏差。没有与人�
 数据集：
 - 名称与版本：
 - 样本来源：
-- 重复运行次数与采样条件：
+- 重复运行次数、初始化与隔离方式：
 - 能力上限指标（如适用）：
 - 连续可靠性指标（如适用）：
 - 核心路径：
@@ -614,6 +689,7 @@ Judge 的提示词、模型和参考答案都可能产生偏差。没有与人�
 - 必须为零的风险事件：
 - 最低通过率：
 - 不允许退化的指标：
+- 配对差值、最小有意义的变化与证据不足条件：
 - 成本与延迟预算：
 - 需要人工审批的情况：
 
@@ -630,7 +706,7 @@ Judge 的提示词、模型和参考答案都可能产生偏差。没有与人�
 
 选择一个真实发布问题，整理 20 条样本。为每条样本写初始状态、预期结束状态、必须行为和禁止行为。先完成 3 到 5 个确定性评估器。
 
-### 第二周：接通 Harness
+### 第二周：接通 Eval Harness
 
 把当前线上版本包装成 Baseline Target，把候选版本包装成 Candidate Target。保存完整 Trace 与实验 Metadata，生成第一份分群报告。
 
@@ -642,11 +718,11 @@ Judge 的提示词、模型和参考答案都可能产生偏差。没有与人�
 
 把稳定的确定性检查和历史回归加入 CI。完整评估放到夜间或发布前。设置灰度护栏，让用户差评、异常退出和风险 Trace 进入人工队列，并沉淀为新回归样本。
 
-四周后的交付物应包括一个有版本的评估集、一组能解释失败的评估器、可替换基线与候选版本的 Harness、分群实验报告、发布门禁和线上失败回流机制。
+四周后的交付物应包括一个有版本的评估集、一组能解释失败的评估器、可替换基线与候选版本的 Eval Harness、分群实验报告、发布门禁和线上失败回流机制。
 
 ## 本章小结
 
-Harness + Eval Engineering 把 Agent 质量从讨论对象变成工程对象。产品经理要定义发布问题、任务分布、能力上限、连续可靠性、证据标准、风险门禁和失败归因；工程团队负责让 Target 可运行、Trace 可读取、故障可注入、结果可复现。
+产品经理定义发布问题、任务分布、能力上限、连续可靠性、证据标准和风险门禁。工程团队用 Eval Harness 运行 Target、保留 Trace、注入故障，并在同一评估条件下定位失败。
 
 先从一个重要失败开始，不必立刻建设全公司的评估平台。只要同一批样本能稳定运行，基线和候选可以公平比较，严重风险不会被平均分掩盖，线上失败会回到回归集，这套系统就已经开始产生产品价值。
 
@@ -658,6 +734,7 @@ Harness + Eval Engineering 把 Agent 质量从讨论对象变成工程对象。�
 4. 如果候选版本提高任务完成率，却增加重复副作用或单位成功成本，发布门禁应该怎样处理？
 5. 线上失败怎样进入离线数据集，又怎样证明修复没有让其他分群退化？
 6. 当前报告里的成功率是在衡量能力上限还是连续可靠性，重复运行条件是否支持这个结论？
+7. 候选通过率高 3 个百分点，但部分原本通过的任务退化。逐题结果和差值区间怎样影响发布结论？
 
 ## 参考资料
 
@@ -680,6 +757,16 @@ Harness + Eval Engineering 把 Agent 质量从讨论对象变成工程对象。�
 [9] [Building a Multi-Agent Eval Harness with LangGraph and LangSmith](https://agentry.press/tutorial/building-a-multi-agent-eval-harness-with-langgraph-and-langsmith/)
 
 [10] [RAGAS Context Recall](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_recall/)
+
+[11] [《深入理解 AI Agent》第 1 章 · Harness 的运行职责](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter1.md#L322-L336)
+
+[12] [《深入理解 AI Agent》第 7 章 · 评估环境](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter7.md#L127-L149)
+
+[13] [《深入理解 AI Agent》第 7 章 · 模型评委的校准与评分标准](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter7.md#L285-L303)
+
+[14] [《深入理解 AI Agent》第 7 章 · 实验结果的统计分析](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter7.md#L647-L685)
+
+[15] [LangSmith Python SDK `evaluate`](https://reference.langchain.com/python/langsmith/evaluation/_runner/evaluate)
 
 <!-- chapter-navigation:start -->
 ---

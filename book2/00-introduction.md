@@ -1,8 +1,8 @@
 # 引言：从模型能力走向 Agent 产品工程
 
-一个 Agent 在演示中完成了退款。它读懂用户要求，查到订单，调用工具，再回复“退款已完成”。
+一次演示中，Agent 查到订单、调用退款工具，随后回复“退款已完成”。演示展示了提交过程，到账还需要支付渠道的状态来确认。
 
-真正上线前，团队还要回答很多问题：它查到的是当前订单吗？用户确认绑定了具体金额吗？工具超时后会不会重复退款？系统如何证明钱已经退回？用户中途修改目标时，旧授权是否失效？一次成功演示没有覆盖这些问题。
+上线前，团队还要确认它查的是当前订单、用户确认绑定了具体金额，以及提交超时后系统如何查证结果。用户中途修改目标时，运行时还要判断旧授权是否仍有效。
 
 Agent 产品工程处理的正是这段距离。模型提供语言理解、生成、推理和工具选择能力，产品系统负责把能力放进明确的信息、行动、状态、权限和验证边界中。
 
@@ -16,7 +16,7 @@ Agent 的失败很少只属于一个组件。企业知识 Agent 引用旧制度�
 
 [查看 Mermaid 源码](../diagrams/source/book2-00-introduction-01.mmd)
 
-这条链路没有一个万能中心。Context 决定模型看到了什么，Retrieval 和 Memory 决定信息从哪里来，Tool Loop 与 Graph 决定怎样行动，Agent Experience 决定用户如何参与，Harness 与 Eval 负责产生证据，Reliability、Safety 和 Production 让系统能长期承担真实责任；Multi-Agent 只在这些单 Agent 基础成立后扩展职责协作。
+退款提交超时后，生产里的 **Agent Harness** 负责查证原申请并恢复任务。评估时，**Eval Harness** 让基线和候选从同一订单状态分别遇到这个超时，再检查是否出现重复提交。[进阶篇的 Harness 分工](07-harness-and-eval-engineering.md#agent-harness-执行任务eval-harness-复现实验)
 
 ## 产品经理需要理解到什么程度
 
@@ -39,7 +39,7 @@ Agent 的失败很少只属于一个组件。企业知识 Agent 引用旧制度�
 
 第六篇处理人与 Agent 的协作界面。用户是否理解计划、风险、等待和完成状态，会直接影响产品是否可信。
 
-第七至十篇解决系统怎样被证明并长期运行。Harness 与 Eval 生成可比较证据，Reliability 处理故障和恢复，Safety 约束不可接受行为，Production 把发布、观测、成本、运营和持续改进接起来。
+第七至十篇解决系统怎样被证明并长期运行。Eval Harness 运行评估并生成可比较证据，Reliability 处理故障和恢复，Safety 约束不可接受行为，Production 把发布、观测、成本、运营和持续改进接起来。
 
 第十一篇讨论 Multi-Agent Engineering。它不把复杂任务自动拆成多个角色，而是在单 Agent 基线不足时，用独立证据、权限隔离、Task Contract、Artifact 与 Evidence 交接、预算和故障控制证明拆分价值。
 

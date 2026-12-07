@@ -49,21 +49,23 @@ Tool Loop 经常同时出现几种名称，但它们不处在同一层。
 | Function / Tool Calling | 让模型提出结构化工具调用请求 | Schema、解析、校验与调用选择 |
 | MCP | 让 Host 通过 Client 发现和调用 Server 暴露的能力 | Server 来源、协议版本、能力、授权、审批与供应链 |
 
-在 MCP 架构中，Host 是用户正在使用的 AI 应用，Host 为每个 MCP Server 建立 Client 连接；Server 暴露 Tools、Resources 和 Prompts。Tools、Resources、Prompts 分别偏向模型、应用和用户控制，不能全部自动塞进模型工具列表。Host 还要在初始化时协商协议版本和能力，后续变更要通过发现结果或通知更新，不能把某次发现永久缓存成事实。
+在 MCP 架构中，Host 是用户正在使用的 AI 应用，由其中的 Client 与 MCP Server 通信。Server 可以暴露 Tools、Resources 和 Prompts，分别偏向模型、应用和用户控制。Host 应按用途和权限决定本轮向模型开放哪些工具。
+
+MCP `2026-07-28` 版采用无状态的请求与响应。每次请求携带协议版本和客户端能力等信息，Client 可用 `server/discover` 提前查询 Server 支持的版本和能力。接入 `2025-11-25` 及更早版本时，按相应规范使用 `initialize` 握手。新版工具清单可按返回的有效期和作用域缓存，变更通知按需订阅。产品应记录实际接入版本，并测试工具变更或撤销后本轮允许列表何时更新。
 
 一次 MCP Tool 调用进入 Loop 后，仍然执行同样的产品责任链：模型提出候选调用，Host 校验当前任务、身份、权限和风险，用户在必要时审批，Server 执行动作，Host 保存 Observation、证据和状态。MCP 解决连接与互操作，不替代业务授权、结果验证、停止条件、幂等或恢复。
 
 远程 MCP Server 还扩大了供应链边界。产品需求至少要记录：
 
 - Server 发布者、分发来源、部署位置和责任人；
-- 协议版本、协商到的能力与 Tool Schema 版本；
+- 实际使用的协议版本、双方启用的能力与 Tool Schema 版本；
 - OAuth scope、目标资源和短期凭证策略；
 - Tools、Resources 与 Prompts 分别允许谁发现、选择和调用；
 - Schema 或能力变化后怎样重新评估、灰度和回滚；
 - Server 返回内容怎样脱敏、截断、留证和防止注入；
 - Server 不可用、被撤销或返回结果未知时怎样降级。
 
-当前 MCP 还提供通知以及可选的 Tasks 扩展，用于长时间请求的持久句柄与状态查询。这些机制能传递进度和结果，不应成为产品任务状态的唯一事实源。应用仍要维护自己的 `task_id`、`run_id`、授权、预算、完成证据和恢复策略，并明确如何与远端任务句柄对账。
+新版 MCP 的 Tasks 是由 Client 和 Server 显式启用的可选扩展。长耗时请求可返回持久句柄，供 Client 查询进度和结果。取消请求需要 Server 配合，收到取消回执后仍要核验远端状态和已经产生的业务副作用。应用负责维护自己的 `task_id`、`run_id`、授权、预算和完成证据，并将远端句柄关联到发起它的任务。
 
 ## 工具规模变大后按需发现
 
@@ -204,6 +206,14 @@ Observation 还要控制信息量。搜索、日志和网页工具经常返回�
 
 这里有一个容易忽略的风险：取回工具本身不能再次触发同样的落盘逻辑，否则会形成“保存、取回、再次保存”的新循环。
 
+## 办公案例：让计算工具汇总差旅费用
+
+用户上传差旅明细和报销状态表，希望按部门汇总上月已报销费用。模型先确认按付款日期还是费用发生日期取数，识别两份表的关联键，并将月份、币种、状态和分组规则写成可检查的参数。参数校验通过后，表格工具负责关联、筛选和求和。口径稳定时可以直接调用已有工具。遇到已有工具无法处理的新表结构，再让模型生成一段处理脚本。
+
+执行环境只读取本次授权的文件副本，生成的汇总表只写入单独的输出目录。该任务只使用本地数据，执行器关闭网络访问并限制运行时间与资源。写回业务系统、覆盖原件或发送结果各自需要相应授权。
+
+交付物包含汇总表、无法匹配或缺字段的异常清单，以及能追到原始行的引用。验收时用一小批已知结果的记录独立复算，覆盖缺失关联、重复记录、币种不同和日期边界。同一版输入、规则和计算工具应能重跑出相同汇总。用户遇到异常金额时可以回到原记录，确认是口径差异、数据缺失还是计算错误。
+
 ## Planning、Reflection 与 Tool Loop 的关系
 
 DeepLearning.AI 当前的 Agentic AI 课程把 Tool Use、Planning、Reflection 和 Multi-Agent 作为四类设计模式。它们不是四套互斥架构，可以出现在同一个循环的不同位置。
@@ -332,7 +342,7 @@ Agent 连续用相同参数调用同一工具，或者多轮状态没有变化�
 - 用户可理解的动作：
 - 来源（本地 / 业务 API / MCP Server）：
 - 发布者、责任人、协议与 Schema 版本：
-- 发现到的能力与变更通知：
+- 双方启用的能力、发现结果有效期与变更通知：
 - 输入参数：
 - 系统注入参数：
 - 结构、业务与权限校验：
@@ -472,6 +482,10 @@ Tool Loop 把一次工具调用变成连续的产品决策：模型根据当前�
 - [Model Context Protocol：Architecture](https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture)，说明 Host、Client、Server、数据层、传输层与能力协商。
 - [Model Context Protocol：Server Concepts](https://modelcontextprotocol.io/docs/2026-07-28/learn/server-concepts)，说明 Tools、Resources、Prompts 的控制边界与安全要求。
 - [Model Context Protocol：Authorization](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/authorization)，说明远程 Server 的 OAuth 授权与 scope 设计。
+- [MCP 2026-07-28 发布说明](https://blog.modelcontextprotocol.io/posts/2026-07-28/)，说明逐请求携带的协议元数据、可选发现、工具清单缓存及通知订阅。
+- [Model Context Protocol：Tasks](https://modelcontextprotocol.io/extensions/tasks/overview)，说明长任务句柄、状态查询与取消请求。
+- [《深入理解 AI Agent》第 4 章：工具生态](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter4.md#L118-L142)，对照新版能力发现和旧版握手。
+- [《深入理解 AI Agent》第 5 章：在用户电脑上运行生成的代码](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter5.md#L827-L841)，用表格任务说明输入限制、计算隔离和结果复算。
 
 <!-- chapter-navigation:start -->
 ---

@@ -41,7 +41,7 @@ flowchart LR
     A[Prompt 与 Context] --> B[知识与记忆]
     B --> C[工具与执行路径]
     C --> D[Agent 用户体验]
-    D --> E[Harness 与 Eval]
+    D --> E[Eval Harness 与评估]
     E --> F[可靠性与安全]
     F --> G[生产运营]
     G --> H[多 Agent 协作]
@@ -55,7 +55,7 @@ flowchart LR
 - Tool Loop Engineering
 - Graph Engineering
 - Agent Experience Engineering
-- Harness + Eval Engineering
+- Eval Harness 与评估工程
 - Reliability Engineering
 - Safety Engineering
 - Production Engineering
@@ -93,7 +93,7 @@ flowchart LR
 | [4. Tool Loop Engineering](book2/04-tool-loop-engineering.md) | Agent 怎样行动、观察、继续和停止？ |
 | [5. Graph Engineering](book2/05-graph-engineering.md) | 怎样把状态和路径变成可恢复机制？ |
 | [6. Agent Experience Engineering](book2/06-agent-experience-engineering.md) | 用户怎样委托、理解和接管长任务？ |
-| [7. Harness + Eval Engineering](book2/07-harness-and-eval-engineering.md) | 怎样把质量判断变成发布证据？ |
+| [7. Eval Harness 与评估工程](book2/07-harness-and-eval-engineering.md) | 怎样把质量判断变成发布证据？ |
 | [8. Reliability Engineering](book2/08-reliability-engineering.md) | 系统怎样在失败后仍然保持业务正确？ |
 | [9. Safety Engineering](book2/09-safety-engineering.md) | 怎样限制 Agent 做出不可接受的行动？ |
 | [10. Production Engineering](book2/10-production-engineering.md) | 怎样把版本、发布、观测和运营接成闭环？ |

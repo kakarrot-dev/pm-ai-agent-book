@@ -1,6 +1,6 @@
 # Graph Engineering：把 Agent 的决策过程变成可设计的产品
 
-一个报销 Agent 收到用户上传的发票后，需要识别票面信息、查询报销制度、检查预算、判断是否需要主管审批，最后创建报销单。
+一个报销 Agent 收到用户上传的发票后，需要识别票面信息、查询报销制度并检查预算。满足报销条件且取得所需审批后，才能创建并核验报销单。
 
 演示时，这条链路可能只需要一句 Prompt：
 
@@ -252,6 +252,7 @@ LangGraph 的持久化层会按执行步骤保存图状态，并用线程标识�
 | 制度版本 | 制度服务 | 发布版本有效期 | 重新检查合规性 |
 | 预算余额 | 财务系统 | 短时有效 | 创建前再次校验 |
 | 用户确认 | 交互记录 | 关键参数不变时 | 参数变化后失效 |
+| 主管审批决定 | 审批系统 | 仍在有效期内，且请求号、制度版本和参数版本匹配 | 按当前条件核验是否需要重新审批 |
 | 单据状态 | 报销系统 | 实时查询 | 决定创建、等待或结束 |
 
 这一步会直接暴露哪些字段不能只留在对话文本里。
@@ -275,14 +276,14 @@ LangGraph 的持久化层会按执行步骤保存图状态，并用线程标识�
 更可执行的写法：
 
 ```text
-policy_status == "eligible" and budget_status == "sufficient"
-  -> create_claim
+明确不合规或预算不足 -> explain_rejection
+制度或预算无法确认 -> human_review
 
-policy_status == "ineligible"
-  -> explain_rejection
-
-policy_status == "unknown" or budget_status == "unknown"
-  -> human_review
+合规且预算充足时：
+  免审批或当前有效决定为批准 -> create_claim
+  当前有效决定为拒绝 -> explain_rejection
+  需要审批，仍在等待或旧决定已不适用 -> request_approval
+  审批要求或决定归属无法确认 -> human_review
 ```
 
 `unknown` 不是异常噪音，而是产品必须设计的一种状态。没有未知路径时，模型通常会被迫在证据不足的情况下选择一个看似合理的分支。
@@ -368,7 +369,7 @@ LangGraph 的图执行支持同一执行步中的并行 Node。框架可以调�
 - 超时后怎样处理；
 - 恢复时从哪个 Node 开始。
 
-LangGraph 的 `interrupt()` 可以暂停图并保存状态，恢复时通过 `Command` 把人的输入交回图中。官方文档特别提醒，包含 interrupt 的 Node 在恢复时会从头重新执行，而不是从代码中断的那一行继续。因此，interrupt 之前的副作用必须具备幂等性，或被拆到独立 Node。
+LangGraph 的 `interrupt()` 通过 Checkpointer 保存状态。恢复时用同一个 `thread_id` 和 `Command(resume=...)` 将输入交回图中。包含 `interrupt()` 的 Node 会从头重新执行，所以该调用之前的副作用必须具备幂等性，或放到单独的后续 Node。见 [LangGraph 官方文档：Resuming interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts#resuming-interrupts)。
 
 这个细节揭示了一个普遍规则：人工确认不是给现有流程加一个弹窗，而是改变了任务状态机。
 
@@ -405,7 +406,7 @@ LangGraph 的 durable execution 能保存执行进度并从 checkpoint 恢复。
 
 ## 一个最小 LangGraph 示例
 
-下面的代码只用于把产品图映射到 LangGraph 概念。它省略了数据库、权限、幂等和真实工具调用，不能直接作为生产实现。
+下面的 Python 骨架展示如何用 LangGraph 表达报销的分支和等待。节点函数由实际业务提供，`checkpointer` 由运行时配置。批准和拒绝都绑定审批请求、制度版本和参数版本。发票、金额或其他审批所绑定的参数变化时，系统更新参数版本。
 
 ```python
 from typing import Literal, TypedDict
@@ -416,72 +417,91 @@ from langgraph.graph import END, START, StateGraph
 class ExpenseState(TypedDict, total=False):
     invoice_status: Literal["valid", "missing", "invalid"]
     policy_status: Literal["eligible", "ineligible", "unknown"]
-    approval_required: bool
-    approval_status: Literal["pending", "approved", "rejected"]
+    budget_status: Literal["sufficient", "insufficient", "unknown"]
+    approval_status: Literal["not_required", "pending", "approved", "rejected", "unknown"]
+    policy_version: str
+    claim_params_version: str
+    approval_request_id: str
+    decision_request_id: str
+    decision_policy_version: str
+    decision_claim_params_version: str
     claim_id: str
-
-
-def validate_invoice(state: ExpenseState) -> dict:
-    ...
-
-
-def load_policy(state: ExpenseState) -> dict:
-    ...
-
-
-def ask_user(state: ExpenseState) -> dict:
-    ...
-
-
-def end_failed(state: ExpenseState) -> dict:
-    ...
-
-
-def create_claim(state: ExpenseState) -> dict:
-    ...
 
 
 def route_after_validation(
     state: ExpenseState,
-) -> Literal["load_policy", "ask_user", "end_failed"]:
-    if state["invoice_status"] == "valid":
-        return "load_policy"
-    if state["invoice_status"] == "missing":
-        return "ask_user"
-    return "end_failed"
+) -> Literal["check_policy_and_budget", "request_invoice", "human_review"]:
+    if state.get("invoice_status") == "valid":
+        return "check_policy_and_budget"
+    if state.get("invoice_status") == "missing":
+        return "request_invoice"
+    return "human_review"
+
+
+def route_after_checks(
+    state: ExpenseState,
+) -> Literal["explain_rejection", "human_review", "create_claim", "request_approval"]:
+    policy = state.get("policy_status")
+    budget = state.get("budget_status")
+    approval = state.get("approval_status")
+
+    if policy == "ineligible" or budget == "insufficient":
+        return "explain_rejection"
+    if policy != "eligible" or budget != "sufficient":
+        return "human_review"
+
+    policy_version = state.get("policy_version")
+    params_version = state.get("claim_params_version")
+    if not policy_version or not params_version:
+        return "human_review"
+    if approval == "not_required":
+        return "create_claim"
+    if approval == "pending":
+        return "request_approval"
+    if approval not in ("approved", "rejected"):
+        return "human_review"
+
+    request_id = state.get("approval_request_id")
+    decision_binding = (
+        state.get("decision_request_id"),
+        state.get("decision_policy_version"),
+        state.get("decision_claim_params_version"),
+    )
+    if not request_id or not all(decision_binding):
+        return "human_review"
+    if decision_binding != (request_id, policy_version, params_version):
+        return "request_approval"
+    if approval == "rejected":
+        return "explain_rejection"
+    return "create_claim"
 
 
 builder = StateGraph(ExpenseState)
 builder.add_node("validate_invoice", validate_invoice)
-builder.add_node("load_policy", load_policy)
-builder.add_node("ask_user", ask_user)
-builder.add_node("end_failed", end_failed)
+builder.add_node("request_invoice", request_invoice)
+builder.add_node("check_policy_and_budget", check_policy_and_budget)
+builder.add_node("request_approval", request_approval)
+builder.add_node("explain_rejection", explain_rejection)
+builder.add_node("human_review", human_review)
 builder.add_node("create_claim", create_claim)
+builder.add_node("verify_claim", verify_claim)
 
 builder.add_edge(START, "validate_invoice")
-builder.add_conditional_edges(
-    "validate_invoice",
-    route_after_validation,
-)
-builder.add_edge("load_policy", "create_claim")
-builder.add_edge("ask_user", END)
-builder.add_edge("end_failed", END)
-builder.add_edge("create_claim", END)
+builder.add_conditional_edges("validate_invoice", route_after_validation)
+builder.add_edge("request_invoice", "validate_invoice")
+builder.add_conditional_edges("check_policy_and_budget", route_after_checks)
+builder.add_edge("request_approval", "check_policy_and_budget")
+builder.add_edge("explain_rejection", END)
+builder.add_edge("human_review", END)
+builder.add_edge("create_claim", "verify_claim")
+builder.add_edge("verify_claim", END)
 
-graph = builder.compile()
+graph = builder.compile(checkpointer=checkpointer)
 ```
 
-这段代码展示了 State、Node 和 Edge，却没有完成产品设计。真正上线前，还要补充：
+`request_invoice` 和 `request_approval` 用 `interrupt()` 等待外部输入。补交发票后重新校验。收到审批决定后重新读取制度、预算和有效审批记录。仍需审批时，过期决定视为待审批。旧请求或旧版本的决定无论批准还是拒绝，都不能用于当前申请。待审批时复用绑定当前参数的请求，或创建新的审批请求。`human_review` 持久化人工待办后结束自动执行，人工处理结果另行回写。
 
-- `ask_user` 是结束本次调用，还是持久化等待并恢复；
-- `load_policy` 返回哪个版本，冲突时怎样处理；
-- `create_claim` 如何绑定用户确认和幂等键；
-- 创建结果怎样核验；
-- checkpoint 保存在哪里；
-- 每个 Node 的超时、重试和权限策略；
-- 图版本升级后，运行中的旧任务怎样兼容。
-
-会写 `add_node` 和 `add_edge`，只是学会表达图。Graph Engineering 的工作，是让这张图在真实业务里可控地运行。
+`create_claim` 执行前仍须依据权威状态校验权限、关键参数和幂等键。`verify_claim` 查到唯一且与请求一致的报销单后才记录成功。超时或外部结果未知时，保留查询键，按本章的恢复路径处理。节点的超时、重试和运行中任务的版本兼容同样要进入上线验收。
 
 ## 产品经理怎样写一份 Graph PRD
 

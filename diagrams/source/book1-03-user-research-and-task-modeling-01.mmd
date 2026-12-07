@@ -12,17 +12,15 @@ flowchart LR
     RUN -->|已提交请求| SYSTEM
     SYSTEM -->|收到新反馈| RUN
 
-    RUN -->|部分目标达成| PART[部分完成]
-    PART -->|选择继续| RUN
-
     subgraph END["终止结果"]
         SUCCESS[成功]
+        PART[部分完成]
         FAILURE[失败]
         CANCEL[已取消]
     end
 
     RUN -->|获得完成证据| SUCCESS
+    RUN -->|结束并交付已有结果| PART
     RUN -->|无法恢复或被拒绝| FAILURE
     USER -->|用户取消| CANCEL
-    SYSTEM -->|取消且可终止| CANCEL
-    PART -->|接受当前结果| CANCEL
+    SYSTEM -->|确认停止剩余代办| CANCEL

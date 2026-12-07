@@ -148,5 +148,5 @@ Reliability Engineering 把失败、等待、结果未知和恢复纳入正常�
 <!-- chapter-navigation:start -->
 ---
 
-[上一篇：Harness + Eval Engineering：把“感觉变好了”变成可发布的证据](07-harness-and-eval-engineering.md) · [篇章目录](README.md) · [下一篇：Safety Engineering：限制 Agent 能做出的不可接受行动](09-safety-engineering.md)
+[上一篇：Eval Harness 与评估工程：把“感觉变好了”变成可发布的证据](07-harness-and-eval-engineering.md) · [篇章目录](README.md) · [下一篇：Safety Engineering：限制 Agent 能做出的不可接受行动](09-safety-engineering.md)
 <!-- chapter-navigation:end -->

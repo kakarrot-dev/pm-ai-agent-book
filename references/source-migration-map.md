@@ -6,6 +6,8 @@
 
 2026 年 8 月 20 日复核使用的是原书目录的当前工作区快照。该目录当时处于旧文件删除、新文件未跟踪的重命名状态，尚不能视为正式发布版本；本表记录本次吸收的主题和边界，不把该快照表述为上游已发布事实。涉及外部框架、论文和课程的内容，在对应章节中直接保留来源链接。
 
+2026 年 12 月 7 日按原书中文 3.0 正文的固定提交 [`2290708`](https://github.com/bojieli/ai-agent-book/tree/2290708c011a17436af18dd67487747952c240f7/book) 复核两套教程，本项目的对照起点为 `75dc9c0`。本轮新增记录见[中文 3.0 复核](#中文-30-复核)。[上游 v3.1 发布说明](https://github.com/bojieli/ai-agent-book/releases/tag/v3.1)说明该版本更新了阅读器封面兼容性，中文正文沿用 3.0 教学修订版。
+
 处理方式只使用以下四种状态：
 
 - `保留改写`：保留核心观点，改为产品问题与决策语言。
@@ -43,6 +45,21 @@
 | `10. 多 Agent 协作.md` | 多 Agent 的价值与采用条件 | `6. 从产品需求到能力方案.md`、`10. 产品路线图与组织协作.md` | 压缩迁移 | 支撑复杂职责隔离与路线图判断 | 已迁移并复核 |
 | `10. 多 Agent 协作.md` | 消息总线与通信拓扑实现 | 不适用 | 不迁入 | 属于工程架构展开 | 不迁入并保留原文 |
 | `11. 后记：回到 Agent = LLM + 上下文 + 工具.md` | 全文 | `11. 后记.md` | 保留改写 | 总结 AI 产品经理的判断能力和责任边界 | 已迁移并复核 |
+
+## 中文 3.0 复核
+
+| 上游依据 | 本项目落点 | 处理方式 | 已复核内容 |
+| --- | --- | --- | --- |
+| 第 1 章 [观测与动作空间](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter1.md#L39-L85)、[Harness](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter1.md#L322-L350) | [入门 1](../book1/01-ai-agent-product-basics.md)、[入门 6](../book1/06-from-requirements-to-capabilities.md)、[进阶引言](../book2/00-introduction.md)、[进阶 7](../book2/07-harness-and-eval-engineering.md) | 保留改写 | 区分可查询范围、当前上下文与动作授权，说明 Agent Harness 和 Eval Harness 的责任 |
+| 第 2 章 [压缩与缓存](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter2.md#L1030-L1038) | [进阶 1](../book2/01-prompt-and-context-engineering.md) | 压缩迁移 | 用前缀命中、成功任务成本和关键约束保留率验证压缩策略 |
+| 第 3 章 [知识组织与适用条件](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter3.md#L558-L574) | [进阶 2](../book2/02-retrieval-and-knowledge-engineering.md) | 保留改写 | 按业务日期选择版本，取回同版本的条件和例外条款，按当前业务状态选择预案 |
+| 第 4 章 [MCP 版本](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter4.md#L118-L132)、[MCP 官方发布说明](https://blog.modelcontextprotocol.io/posts/2026-07-28/) | [进阶 4](../book2/04-tool-loop-engineering.md) | 保留改写 | 核查旧版握手和新版逐请求能力声明，说明 Tasks 扩展的启用与结果核验 |
+| 第 5 章 [可执行计算](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter5.md#L387-L418)、[LangGraph 官方中断文档](https://docs.langchain.com/oss/python/langgraph/interrupts) | [入门 6](../book1/06-from-requirements-to-capabilities.md)、[进阶 4](../book2/04-tool-loop-engineering.md)、[进阶 5](../book2/05-graph-engineering.md) | 保留改写 | 用差旅表说明受控计算和证据验收，按框架文档复核报销审批示例和配图 |
+| 第 6 章 [外部事件接入](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter6.md#L133-L196)、[交互时序](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter6.md#L486-L509)、[界面定位](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter6.md#L611-L655) | [入门 3](../book1/03-user-research-and-task-modeling.md)、[入门 5](../book1/05-interaction-trust-and-control.md)、[入门 10](../book1/10-roadmap-and-collaboration.md)、[进阶 6](../book2/06-agent-experience-engineering.md) | 保留改写 | 补回执归属、去重、乱序、变更和取消后的核对，以及语音和界面操作验收 |
+| 第 7 章 [评估环境](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter7.md#L127-L149)、[统计判断](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter7.md#L647-L685)、[A/B](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter7.md#L775-L789) | [入门 7](../book1/07-agent-evaluation.md)、[进阶 7](../book2/07-harness-and-eval-engineering.md)、[进阶 10](../book2/10-production-engineering.md) | 保留改写 | 明确运行隔离、结果断言、同题比较，以及灰度与随机实验的各自用途 |
+| 第 8 章 [训练选型](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter8.md#L390-L416)、[路径约束](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter8.md#L655-L718) | [入门 10](../book1/10-roadmap-and-collaboration.md) | 压缩迁移 | 补充低 Pass@k 的解释、训练前排查和结果与过程的独立验证 |
+| 第 9 章 [持续进化](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter9.md#L309-L338)、[开放式任务](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter9.md#L356-L373) | [入门 9](../book1/09-launch-operations-and-iteration.md)、[进阶 10](../book2/10-production-engineering.md) | 保留改写 | 补决策简报的验收证据、新版本何时启用，以及候选改动如何被加载、遵循和验证 |
+| 第 10 章 [并行收尾](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter10.md#L498-L541)、[跨组织协作](https://github.com/bojieli/ai-agent-book/blob/2290708c011a17436af18dd67487747952c240f7/book/chapter10.md#L615-L627) | [进阶 11](../book2/11-multi-agent-engineering.md) | 保留改写 | 写清不同分支验收条件、取消确认与预算，补充跨组织 A2A 任务和产物交接 |
 
 ## 进阶篇补充映射
 

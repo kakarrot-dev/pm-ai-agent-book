@@ -44,7 +44,7 @@
 
 ### 第三篇：建立发布证据与故障边界
 
-7. [Harness + Eval Engineering](07-harness-and-eval-engineering.md)：区分能力上限与连续可靠性，定位首错并形成发布证据。
+7. [Eval Harness 与评估工程](07-harness-and-eval-engineering.md)：区分能力上限与连续可靠性，定位首错并形成发布证据。
 8. [Reliability Engineering](08-reliability-engineering.md)：让 Agent 在超时、重试、依赖波动和进程中断后仍然保持正确。
 9. [Safety Engineering](09-safety-engineering.md)：限制越权、伤害和其他不可接受的行动。
 
@@ -75,7 +75,7 @@
 | 产品需要保存任务状态 | State、Memory 和 Checkpoint 分别保存什么 |
 | 工具调用必须受控 | 参数、权限、副作用、Observation 和停止条件怎样进入 Tool Loop |
 | 用户应该能够暂停和接管 | 运行时状态怎样真正响应修改、暂停、取消和接管 |
-| 发布需要评估证据 | Dataset、Target、Trace、Evaluator 和门禁怎样组成 Harness |
+| 发布需要评估证据 | Eval Harness 怎样通过 Dataset、Target、Trace 和 Evaluator 产出发布证据 |
 | 失败后应该恢复 | 步骤身份、幂等、结果核验和故障注入怎样防止重复副作用 |
 | 多 Agent 应该隔离职责 | Task Contract、Artifact / Evidence、身份权限和协作状态怎样形成可验证交接 |
 
